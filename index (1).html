@@ -1,0 +1,59 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SeatCraft</title>
+<style>
+body{font:15px system-ui,sans-serif;margin:0;padding:16px;background:#f4f7f5;color:#17261f}
+button,select,input{font:inherit;padding:7px 12px;border:1px solid #2f5d46;border-radius:6px;background:#fff;cursor:pointer}
+button.on,button.go{background:#2f5d46;color:#fff}nav button,.bar>*{margin:0 6px 6px 0}
+.wrap{overflow-x:auto}.grid{display:grid;grid-template-columns:repeat(8,minmax(72px,1fr));gap:6px;margin-bottom:14px}
+.b{min-height:46px;padding:4px;font-size:13px}.broken{background:#b9bcb8}.pillar{background:#34443b;color:#fff}.acc{border:3px solid #1f9d6b}
+.sel{outline:3px solid #e08a00}.bad{box-shadow:0 0 0 3px #d64545}
+.Maths{background:#cfe0ff}.Physics{background:#d3f0d0}.Chem{background:#fff0b8}.CS{background:#e6dbff}.Eng{background:#c8eeee}
+table{border-collapse:collapse;background:#fff}td,th{border:1px solid #ccd6d0;padding:4px 10px;text-align:left}
+@media print{nav,.bar,#score{display:none}*{print-color-adjust:exact}}
+</style>
+<h1>SeatCraft</h1><nav id="nav"></nav><main id="main"></main>
+<script>
+const SUB=['Maths','Physics','Chem','CS','Eng'];
+const FIRST=['Aanya','Kabir','Meera','Dev','Zoya','Arjun','Isha','Rohan','Sara','Neel'],LAST=['Rao','Shah','Iyer','Malhotra','Khan','Nair','Patil','Joshi','Das','Mehta','Kulkarni','Singh'];
+const students=Array.from({length:115},(_,i)=>({roll:i+1,name:FIRST[i%10]+' '+LAST[i%12],sub:SUB[(i*3+Math.floor(i/5))%5],acc:i===7||i===52||i===98}));
+const TYPES=['ok','broken','pillar','acc'];
+const rooms=['101','102','103'].map(n=>({n,type:Array(48).fill('ok')}));
+Object.assign(rooms[0].type,{0:'acc',13:'broken',19:'pillar',31:'acc',33:'broken',46:'pillar'});
+rooms[1].type[0]='acc';rooms[2].type[7]='acc';rooms[2].type[20]='broken';
+const seats=[];rooms.forEach((r,ri)=>r.type.forEach((_,i)=>seats.push({r:ri,i})));
+const typeOf=k=>rooms[seats[k].r].type[seats[k].i], usable=k=>['ok','acc'].includes(typeOf(k));
+let plan=null,sel=null,tab='Students',room=0;
+const RULES=[['Unseated student',50],['Accessible seat missed',20],['Same subject side by side',10],['Same subject front and back',8],['Consecutive rolls side by side',6],['Consecutive rolls front and back',5]];
+function score(p){const c=[0,0,0,0,0,0],bad=new Set();let seated=0;
+ p.forEach((s,k)=>{if(!s)return;seated++;if(s.acc&&typeOf(k)!=='acc')c[1]++;
+  const i=seats[k].i;[[i%8<7,1,0],[i<40,8,1]].forEach(([has,step,d])=>{const t=has&&p[k+step];if(!t)return;
+   if(t.sub===s.sub){c[2+d]++;bad.add(k).add(k+step)}
+   if(Math.abs(t.roll-s.roll)===1){c[4+d]++;bad.add(k).add(k+step)}})});
+ c[0]=students.length-seated;return{c,bad,total:c.reduce((a,n,j)=>a+n*RULES[j][1],0)}}
+function generate(){const p=Array(seats.length).fill(null),free=seats.map((_,k)=>k).filter(usable);
+ free.sort(()=>Math.random()-.5);
+ const take=want=>{let j=want?free.findIndex(k=>typeOf(k)==='acc'):free.findIndex(k=>typeOf(k)!=='acc');if(j<0)j=0;return free.splice(j,1)[0]};
+ [...students].sort((a,b)=>b.acc-a.acc).forEach(s=>{if(free.length)p[take(s.acc)]=s});
+ const use=seats.map((_,k)=>k).filter(usable);let best=score(p).total;
+ for(let n=0;n<30000&&best>0;n++){const a=use[Math.random()*use.length|0],b=use[Math.random()*use.length|0];
+  [p[a],p[b]]=[p[b],p[a]];const t=score(p).total;if(t<=best)best=t;else[p[a],p[b]]=[p[b],p[a]]}
+ plan=p;sel=null}
+const $=id=>document.getElementById(id);
+const roomBar=()=>'<div class="bar">'+rooms.map((r,i)=>`<button class="${i===room?'on':''}" onclick="room=${i};sel=null;draw()">Room ${r.n}</button>`).join('')+'</div>';
+function grid(mode,bad){return'<div class="wrap"><div class="grid">'+seats.map((x,k)=>{if(x.r!==room)return'';const t=typeOf(k),s=mode==='plan'&&plan[k];
+ return`<button class="b ${s?s.sub:''} ${t} ${k===sel?'sel':''} ${bad&&bad.has(k)?'bad':''}" onclick="${mode}Click(${k})">${s?`<b>${s.roll}</b><br>${s.sub}`:t==='ok'?'':t==='acc'?'Accessible':t}</button>`}).join('')+'</div></div>'}
+function roomsClick(k){const x=seats[k];rooms[x.r].type[x.i]=TYPES[(TYPES.indexOf(typeOf(k))+1)%4];plan=null;draw()}
+function planClick(k){if(!usable(k))return;if(sel===null)sel=k;else{[plan[sel],plan[k]]=[plan[k],plan[sel]];sel=null}draw()}
+function csv(){const rows=['roll,name,subject,room,row,bench',...plan.map((s,k)=>s&&[s.roll,s.name,s.sub,rooms[seats[k].r].n,(seats[k].i>>3)+1,seats[k].i%8+1].join()).filter(Boolean)];
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.join('\n')],{type:'text/csv'}));a.download='seating.csv';a.click()}
+function find(){const roll=+$('q').value,k=plan?plan.findIndex(s=>s&&s.roll===roll):-1;
+ $('res').textContent=!plan?'Generate a plan first.':k<0?'Roll number not found.':`Room ${rooms[seats[k].r].n}, Row ${(seats[k].i>>3)+1}, Bench ${seats[k].i%8+1}`}
+function draw(){$('nav').innerHTML=['Students','Rooms','Plan','Lookup'].map(t=>`<button class="${t===tab?'on':''}" onclick="tab='${t}';sel=null;draw()">${t}</button>`).join('');
+ let h='';
+ if(tab==='Students')h='<p>115 sample students loaded.</p><table><tr><th>Roll<th>Name<th>Subject<th>Accessible seat'+students.map(s=>`<tr><td>${s.roll}<td>${s.name}<td>${s.sub}<td>${s.acc?'Yes':'No'}`).join('')+'</table>';
+ if(tab==='Rooms')h='<p>Click a bench to change it: normal, broken, pillar, accessible.</p>'+roomBar()+grid('rooms');
+ if(tab==='Plan'){h='<div class="bar"><button class="go" onclick="generate();draw()">Generate plan</button>'+(plan?'<button onclick="csv()">Export CSV</button><button onclick="print()">Print room</button>':'')+'</div>';
+  if(plan){const r=score(plan);h+=roomBar()+`<h2>Room ${rooms[room].n}</h2>`+grid('plan',r.bad)+`<div id="score"><p>Click two benches to swap. Total penalty: <b>${r.total}</b> (lower is better).</p><table><tr><th>Rule<th>Points<th>Count<th>Subtotal`+RULES.map(([n,w],j)=>`<tr><td>${n}<td>${w}<td>${r.c[j]}<td>${w*r.c[j]}`).join('')+'</table></div>'}}
+ if(tab==='Lookup')h='<div class="bar"><input id="q" type="number" placeholder="Roll number"><button class="go" onclick="find()">Find</button></div><h2 id="res"></h2>';
+ $('main').innerHTML=h}
+draw();
+</script>
